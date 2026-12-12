@@ -6,8 +6,21 @@ import { randomUUID } from 'node:crypto';
 import { getFreeSeats } from '../shared/availability.ts';
 
 // Чтение уже работает. Параметр url понадобится только для бонуса Д1.
-export async function listBookings(_url: URL): Promise<Booking[]> {
-  return store.list();
+export async function listBookings(url: URL): Promise<Booking[]> {
+  const slots = url.searchParams.getAll('slot');
+  const slot = url.searchParams.get('slot');
+
+  if (slots.length > 1 || (slot !== null && slot !== 'morning' && slot !== 'evening')) {
+    throw new HttpError(400, 'INVALID_FILTER', 'Некорректный параметр slot.');
+  }
+
+  const bookings = await store.list();
+
+  if (slot === null) {
+    return bookings;
+  }
+
+  return bookings.filter(booking => booking.slot === slot);
 }
 
 // HW-Б2: создание заявки. Тело запроса — недоверенный unknown.
