@@ -2,7 +2,7 @@ import './style.css';
 import logoUrl from './workshop.svg';
 import type { Booking, BookingInput } from '../shared/booking.ts';
 import { SLOT_CAPACITY, MAX_SEATS_PER_BOOKING } from '../shared/slots.ts';
-import { getBookings, createBooking, cancelBooking } from './api.ts';
+import { getBookings, createBooking, cancelBooking, ApiError } from './api.ts';
 import { BookingCard } from './components/booking-card.ts';
 import { getFreeSeats } from '../shared/availability.ts';
 
@@ -102,6 +102,12 @@ async function submitBooking(): Promise<void> {
 
   try {
     const input = readBookingInput();
+    const available = getFreeSeats(bookings, input.slot);
+
+    if (input.seats > available) {
+      show(`Недостаточно свободных мест. Доступно: ${available}.`, true);
+      return;
+    }
 
     setBusy(true);
     show('Создаём заявку…');
@@ -115,7 +121,17 @@ async function submitBooking(): Promise<void> {
 
     show('Заявка успешно создана.');
   } catch (error) {
-    show(`Не удалось создать заявку. ${reason(error)}`, true);
+    if (error instanceof ApiError && error.status === 409 && error.code === 'NOT_ENOUGH_SEATS') {
+      try {
+        bookings = await getBookings();
+        render();
+        show(`${reason(error)} Список заявок обновлён.`, true);
+      } catch (refreshError) {
+        show(`${reason(error)} Не удалось обновить список. ${reason(refreshError)}`, true);
+      }
+    } else {
+      show(`Не удалось создать заявку. ${reason(error)}`, true);
+    }
   } finally {
     setBusy(false);
   }
