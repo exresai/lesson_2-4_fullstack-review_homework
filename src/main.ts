@@ -2,7 +2,7 @@ import './style.css';
 import logoUrl from './workshop.svg';
 import type { Booking, BookingInput } from '../shared/booking.ts';
 import { SLOT_CAPACITY, MAX_SEATS_PER_BOOKING } from '../shared/slots.ts';
-import { getBookings, createBooking } from './api.ts';
+import { getBookings, createBooking, cancelBooking } from './api.ts';
 import { BookingCard } from './components/booking-card.ts';
 import { getFreeSeats } from '../shared/availability.ts';
 
@@ -122,8 +122,26 @@ async function submitBooking(): Promise<void> {
 }
 
 // HW-Б4: отправить PATCH по событию booking-cancel и обновить карточку.
-async function cancel(_id: string): Promise<void> {
-  show('Отмена ещё не подключена. Требования — в assignment.md.', true);
+async function cancel(id: string): Promise<void> {
+  if (busy) return;
+
+  setBusy(true);
+  show('Отменяем заявку…');
+
+  try {
+    const updated = await cancelBooking(id);
+
+    bookings = bookings.map(booking =>
+      booking.id === updated.id ? updated : booking
+    );
+
+    render();
+    show('Заявка успешно отменена.');
+  } catch (error) {
+    show(`Не удалось отменить заявку. ${reason(error)}`, true);
+  } finally {
+    setBusy(false);
+  }
 }
 
 form.addEventListener('submit', (event) => {
@@ -131,5 +149,14 @@ form.addEventListener('submit', (event) => {
   if (!busy) void submitBooking();
 });
 list.addEventListener('booking-refresh', () => { void loadBookings(); });
+list.addEventListener('booking-cancel', (event) => {
+  if (!(event instanceof CustomEvent)) return;
+
+  const detail: unknown = event.detail;
+
+  if (typeof detail === 'object' && detail !== null && 'id' in detail && typeof detail.id === 'string') {
+    void cancel(detail.id);
+  }
+});
 refresh.addEventListener('click', () => { void loadBookings(); });
 void loadBookings();
