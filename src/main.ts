@@ -1,10 +1,11 @@
 import './style.css';
 import logoUrl from './workshop.svg';
-import type { Booking } from '../shared/booking.ts';
-import { SLOT_CAPACITY } from '../shared/slots.ts';
-import { getBookings } from './api.ts';
+import type { Booking, BookingInput } from '../shared/booking.ts';
+import { SLOT_CAPACITY, MAX_SEATS_PER_BOOKING } from '../shared/slots.ts';
+import { getBookings, createBooking } from './api.ts';
 import { BookingCard } from './components/booking-card.ts';
 import { getFreeSeats } from '../shared/availability.ts';
+
 
 function find<T extends Element>(selector: string): T {
   const element = document.querySelector<T>(selector);
@@ -70,9 +71,54 @@ async function loadBookings(): Promise<void> {
   }
 }
 
+function readBookingInput(): BookingInput {
+  const data = new FormData(form);
+  const name = data.get('name');
+  const seats = Number(data.get('seats'));
+  const slot = data.get('slot');
+
+  if (typeof name !== 'string' || name.trim() === '') {
+    throw new Error('Укажите имя.');
+  }
+
+  if (!Number.isInteger(seats) || seats < 1 || seats > MAX_SEATS_PER_BOOKING) {
+    throw new Error('Количество участников должно быть от 1 до 4.');
+  }
+
+  if (slot !== 'morning' && slot !== 'evening') {
+    throw new Error('Выберите корректный сеанс.');
+  }
+
+  return {
+    name: name.trim(),
+    seats,
+    slot,
+  };
+}
+
 // HW-Б4: прочитать форму, отправить POST, обновить список и форму.
 async function submitBooking(): Promise<void> {
-  show('Создание заявки ещё не подключено. Требования — в assignment.md.', true);
+  if (busy) return;
+
+  try {
+    const input = readBookingInput();
+
+    setBusy(true);
+    show('Создаём заявку…');
+
+    const booking = await createBooking(input);
+
+    bookings = [...bookings, booking];
+
+    render();
+    form.reset();
+
+    show('Заявка успешно создана.');
+  } catch (error) {
+    show(`Не удалось создать заявку. ${reason(error)}`, true);
+  } finally {
+    setBusy(false);
+  }
 }
 
 // HW-Б4: отправить PATCH по событию booking-cancel и обновить карточку.
