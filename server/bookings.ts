@@ -2,6 +2,8 @@ import type { Booking } from '../shared/booking.ts';
 import { store } from './store.ts';
 import { HttpError } from './http.ts';
 import { MAX_SEATS_PER_BOOKING } from '../shared/slots.ts';
+import { randomUUID } from 'node:crypto';
+import { getFreeSeats } from '../shared/availability.ts';
 
 // Чтение уже работает. Параметр url понадобится только для бонуса Д1.
 export async function listBookings(_url: URL): Promise<Booking[]> {
@@ -29,7 +31,25 @@ export async function createBooking(body: unknown): Promise<Booking> {
     throw new HttpError(400, 'INVALID_INPUT', 'Укажите корректный сеанс.');
   }
 
-  throw new HttpError(501, 'NOT_IMPLEMENTED', 'Создание заявки пока не реализовано.');
+  return store.edit((draft) => {
+    const available = getFreeSeats(draft, slot);
+
+    if (seats > available) {
+      throw new HttpError(409, 'NOT_ENOUGH_SEATS', 'Недостаточно свободных мест.');
+    }
+
+    const booking: Booking = {
+      id: randomUUID(),
+      name: name.trim(),
+      seats,
+      slot,
+      status: 'new',
+      source: 'web',
+    };
+
+    draft.push(booking);
+    return booking;
+  });
 }
 
 // HW-Б3: отмена заявки и повтор отмены.
